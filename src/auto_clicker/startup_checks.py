@@ -33,8 +33,13 @@ def check_ydotoold_socket() -> bool:
 
 def check_keyboard_device() -> bool:
     for path in evdev.list_devices():
-        device = evdev.InputDevice(path)
-        capabilities = device.capabilities().get(evdev.ecodes.EV_KEY, [])
+        try:
+            device = evdev.InputDevice(path)
+            if "ydotool" in device.name.lower():
+                continue
+            capabilities = device.capabilities().get(evdev.ecodes.EV_KEY, [])
+        except PermissionError:
+            continue
         if evdev.ecodes.KEY_A in capabilities:
             return True
     return False
