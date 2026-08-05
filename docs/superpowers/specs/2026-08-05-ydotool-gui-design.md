@@ -33,6 +33,17 @@ Single Python 3 process, three logical components:
 Worker/listener threads never touch GTK directly; they marshal back to the
 UI thread via `GLib.idle_add`.
 
+**Stop reliability**: the Engine loop must wait on a `threading.Event`
+(`stop_event.wait(interval_s)`), never `time.sleep(interval_s)`. `Event.wait`
+returns immediately the moment another thread calls `.set()`, so Stop (from
+the UI button or the hotkey listener) takes effect within the current tick
+instead of only being noticed after the sleep finishes. This is unrelated to
+Python's GIL — the GIL only serializes bytecode execution and doesn't block
+thread scheduling for I/O-bound work like ours; the reliability issue in
+naive auto-clicker scripts (e.g. pyautogui examples) is almost always an
+uninterruptible `sleep` or no dedicated control thread at all, not the
+language runtime itself.
+
 `ydotool`'s virtual `/dev/uinput` device is **write-only** (used to inject
 clicks/keys) — it cannot be read from. Detecting the hotkey requires reading
 the real physical keyboard's evdev device instead.
@@ -73,8 +84,9 @@ pressed within ~10s, capture auto-cancels back to the previous value.
 
 ## Data Flow (running)
 
-UI builds `ClickConfig` → passes to Engine → Engine loop: sleep(interval)
-→ subprocess `ydotool click <button>` or `ydotool key <code>:1 <code>:0`
+UI builds `ClickConfig` → passes to Engine → Engine loop:
+`stop_event.wait(interval)` → subprocess `ydotool click <button>` or
+`ydotool key <code>:1 <code>:0`
 → check stop condition → on stop, `GLib.idle_add` back to UI to reset
 button state and show final count. The hotkey listener can toggle the
 Engine independently of UI focus.
