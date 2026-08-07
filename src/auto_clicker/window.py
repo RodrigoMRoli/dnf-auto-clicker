@@ -16,7 +16,7 @@ from auto_clicker.startup_checks import GateResult, run_startup_gate
 
 FIX_COMMANDS = {
     "input_group_ok": "sudo usermod -aG input $USER   (then log out and back in)",
-    "ydotoold_ok": "sudo systemctl enable --now ydotoold",
+    "ydotoold_ok": "sudo systemctl enable --now ydotool.service",
     "keyboard_device_ok": "No physical keyboard device could be found. Connect a keyboard and retry.",
 }
 

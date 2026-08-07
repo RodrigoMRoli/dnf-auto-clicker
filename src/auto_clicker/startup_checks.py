@@ -15,13 +15,10 @@ def check_input_group() -> bool:
 
 
 def check_ydotoold_socket() -> bool:
-    socket_path = os.environ.get(
-        "YDOTOOL_SOCKET",
-        f"/run/user/{os.getuid()}/.ydotool_socket",
-    )
+    socket_path = os.environ.get("YDOTOOL_SOCKET", "/tmp/.ydotool_socket")
     if not os.path.exists(socket_path):
         return False
-    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     try:
         sock.connect(socket_path)
         return True
