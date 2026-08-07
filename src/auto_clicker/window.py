@@ -193,6 +193,9 @@ class AutoClickerWindow(Adw.ApplicationWindow):
         # Pause the listener while capturing so pressing the currently
         # configured hotkey mid-capture doesn't also toggle the engine, and
         # so only one InputDevice reader is active on the device at a time.
+        # (If a second capture starts concurrently, _start_hotkey_listener's
+        # own stop-existing-first guard is what ultimately prevents two
+        # listeners from ending up alive.)
         if self.hotkey_listener is not None:
             self.hotkey_listener.stop()
             self.hotkey_listener = None
@@ -211,7 +214,12 @@ class AutoClickerWindow(Adw.ApplicationWindow):
         # Resume listening whether the capture succeeded or timed out. A
         # fresh listener is built from self.config, so it naturally picks up
         # any hotkey change without needing to mutate an existing instance.
-        self._start_hotkey_listener()
+        # Only do so if the gate still passes: this callback can fire after
+        # an engine error caused the gate to fail and the setup screen to
+        # replace the main UI, in which case arming a listener here would
+        # let hotkey presses drive widgets that are no longer on screen.
+        if run_startup_gate().all_ok:
+            self._start_hotkey_listener()
         return False
 
     def _apply_captured_key(self, row: Adw.ActionRow, field: str, key_name: str) -> None:
@@ -219,6 +227,13 @@ class AutoClickerWindow(Adw.ApplicationWindow):
         row.set_subtitle(key_name)
 
     def _start_hotkey_listener(self) -> None:
+        # Always stop-then-replace any existing listener here rather than
+        # relying on every caller to do it first. This makes the method safe
+        # to call from any code path (including concurrently-finishing
+        # captures) without ever leaving two HotkeyListener instances alive.
+        if self.hotkey_listener is not None:
+            self.hotkey_listener.stop()
+            self.hotkey_listener = None
         device_path = first_keyboard_device_path()
         if device_path is None:
             return
