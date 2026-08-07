@@ -34,6 +34,9 @@ def build_gate_screen(gate: GateResult, on_retry) -> Gtk.Widget:
         description="Fix the items below, then press Retry.",
     )
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    list_box = Gtk.ListBox()
+    list_box.add_css_class("boxed-list")
+    list_box.set_selection_mode(Gtk.SelectionMode.NONE)
     for field, ok in (
         ("input_group_ok", gate.input_group_ok),
         ("ydotoold_ok", gate.ydotoold_ok),
@@ -42,7 +45,8 @@ def build_gate_screen(gate: GateResult, on_retry) -> Gtk.Widget:
         if ok:
             continue
         row = Adw.ActionRow(title=CHECK_LABELS[field], subtitle=FIX_COMMANDS[field])
-        box.append(row)
+        list_box.append(row)
+    box.append(list_box)
     retry_button = Gtk.Button(label="Retry")
     retry_button.add_css_class("suggested-action")
     retry_button.connect("clicked", lambda _btn: on_retry())
@@ -54,6 +58,8 @@ def build_gate_screen(gate: GateResult, on_retry) -> Gtk.Widget:
 def first_keyboard_device_path() -> Optional[str]:
     for path in evdev.list_devices():
         device = evdev.InputDevice(path)
+        if "ydotool" in device.name.lower():
+            continue
         if evdev.ecodes.KEY_A in device.capabilities().get(evdev.ecodes.EV_KEY, []):
             return path
     return None
@@ -193,7 +199,9 @@ class AutoClickerWindow(Adw.ApplicationWindow):
         device_path = first_keyboard_device_path()
         if device_path is None:
             return
-        self.hotkey_listener = HotkeyListener(device_path, self.config.hotkey, self._toggle_engine)
+        self.hotkey_listener = HotkeyListener(
+            device_path, self.config.hotkey, lambda: GLib.idle_add(self._toggle_engine)
+        )
         self.hotkey_listener.start()
 
     def _sync_config_from_ui(self) -> None:
