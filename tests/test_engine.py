@@ -57,7 +57,7 @@ def test_engine_manual_stop_interrupts_long_interval_immediately():
 
 def test_engine_records_error_and_stops_on_subprocess_failure():
     config = ClickConfig(stop_mode="infinite", interval_ms=0)
-    failure = subprocess.CalledProcessError(returncode=1, cmd=["ydotool", "click", "0x00"])
+    failure = subprocess.CalledProcessError(returncode=1, cmd=["ydotool", "click", "0xC0"])
     run = MagicMock(side_effect=failure)
     engine = ClickEngine(config, run=run)
     engine.start()
