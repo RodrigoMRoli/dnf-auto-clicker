@@ -1,3 +1,4 @@
+import os
 import subprocess
 import threading
 import time
@@ -6,6 +7,11 @@ from typing import Optional
 from evdev import ecodes
 
 from auto_clicker.config import ClickConfig
+
+# Matches the default in startup_checks.check_ydotoold_socket: the packaged
+# ydotool.service runs ydotoold as root with no XDG_RUNTIME_DIR, so its
+# socket lands in /tmp rather than the user's /run/user/<uid> runtime dir.
+_DEFAULT_YDOTOOL_ENV = {**os.environ, "YDOTOOL_SOCKET": os.environ.get("YDOTOOL_SOCKET", "/tmp/.ydotool_socket")}
 
 # ydotool click requires the down+up bits set (0x40 = down, 0x80 = up);
 # the bare button codes (0x00/0x01/0x02) are explicit no-ops.
@@ -52,7 +58,7 @@ class ClickEngine:
         self.last_error = None
         while not self._stop_event.is_set() and self._should_continue():
             try:
-                self._run(command, check=True)
+                self._run(command, check=True, env=_DEFAULT_YDOTOOL_ENV)
             except subprocess.CalledProcessError as exc:
                 self.last_error = exc
                 return
