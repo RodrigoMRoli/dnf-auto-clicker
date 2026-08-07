@@ -82,6 +82,15 @@ class AutoClickerWindow(Adw.ApplicationWindow):
         self._load_gate_or_main()
 
     def _load_gate_or_main(self) -> None:
+        # Always drop any previous listener before rebuilding the UI: this
+        # method can be re-entered (Retry button, or engine-error recovery),
+        # and without this a stale listener either duplicates toggles or
+        # keeps controlling the engine after the setup/error screen replaces
+        # the main UI it was bound to.
+        if self.hotkey_listener is not None:
+            self.hotkey_listener.stop()
+            self.hotkey_listener = None
+
         gate = run_startup_gate()
         if gate.all_ok:
             self.toolbar_view.set_content(self._build_main_ui())
@@ -181,19 +190,33 @@ class AutoClickerWindow(Adw.ApplicationWindow):
         if device_path is None:
             return
 
+        # Pause the listener while capturing so pressing the currently
+        # configured hotkey mid-capture doesn't also toggle the engine, and
+        # so only one InputDevice reader is active on the device at a time.
+        if self.hotkey_listener is not None:
+            self.hotkey_listener.stop()
+            self.hotkey_listener = None
+
         def worker() -> None:
             key_name = capture_key_with_timeout(device_path)
-            if key_name is not None:
-                GLib.idle_add(self._apply_captured_key, row, field, key_name)
+            GLib.idle_add(self._finish_capture, row, field, key_name)
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _apply_captured_key(self, row: Adw.ActionRow, field: str, key_name: str) -> bool:
+    def _finish_capture(
+        self, row: Adw.ActionRow, field: str, key_name: Optional[str]
+    ) -> bool:
+        if key_name is not None:
+            self._apply_captured_key(row, field, key_name)
+        # Resume listening whether the capture succeeded or timed out. A
+        # fresh listener is built from self.config, so it naturally picks up
+        # any hotkey change without needing to mutate an existing instance.
+        self._start_hotkey_listener()
+        return False
+
+    def _apply_captured_key(self, row: Adw.ActionRow, field: str, key_name: str) -> None:
         setattr(self.config, field, key_name)
         row.set_subtitle(key_name)
-        if field == "hotkey" and self.hotkey_listener is not None:
-            self.hotkey_listener.hotkey_name = key_name
-        return False
 
     def _start_hotkey_listener(self) -> None:
         device_path = first_keyboard_device_path()
@@ -242,7 +265,13 @@ class AutoClickerWindow(Adw.ApplicationWindow):
             self.start_stop_button.set_label("Start")
             if self.engine.last_error is not None:
                 self.status_row.set_subtitle(f"Error: {self.engine.last_error}")
-                self._load_gate_or_main()
+                # Only rebuild the UI (and thus clobber the error message we
+                # just set) if the gate would now actually fail. If it still
+                # passes, leave the error visible instead of silently
+                # replacing it with a freshly-built, error-free status row.
+                gate = run_startup_gate()
+                if not gate.all_ok:
+                    self._load_gate_or_main()
             else:
                 self.status_row.set_subtitle(f"Stopped after {self.engine.tick_count} actions")
             return False
