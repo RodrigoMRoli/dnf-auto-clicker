@@ -8,7 +8,7 @@ from evdev import ecodes
 
 def keycode_name(code: int) -> Optional[str]:
     name = ecodes.KEY.get(code)
-    if isinstance(name, list):
+    if isinstance(name, (list, tuple)):
         return name[0]
     return name
 

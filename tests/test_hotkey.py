@@ -17,6 +17,17 @@ def test_keycode_name_resolves_key_a():
     assert keycode_name(ecodes.KEY_A) == "KEY_A"
 
 
+def test_keycode_name_returns_first_alias_as_str_for_tuple_aliases():
+    # Some codes (e.g. 113) resolve to a tuple of aliases in ecodes.KEY on
+    # this evdev build, not a list; keycode_name must unwrap tuples too and
+    # return a plain str, not the raw tuple (which crashes downstream GTK
+    # and evdev.ecodes.ecodes[] lookups).
+    expected = ecodes.KEY[113][0]
+    result = keycode_name(113)
+    assert isinstance(result, str)
+    assert result == expected
+
+
 def test_keycode_name_returns_none_for_non_key_code():
     # Combo keyboard/mouse devices can emit EV_KEY events for button codes
     # (e.g. BTN_LEFT) that aren't in the ecodes.KEY dict; this must not raise.
