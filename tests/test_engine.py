@@ -8,12 +8,16 @@ from auto_clicker.engine import ClickEngine, build_command
 
 def test_build_command_for_mouse_click():
     config = ClickConfig(action="mouse_click", mouse_button="right")
-    assert build_command(config) == ["ydotool", "click", "0x01"]
+    assert build_command(config) == ["ydotool", "click", "0xC1"]
 
 
 def test_build_command_for_key_press():
+    # ydotool key only accepts raw numeric Linux keycodes (per `man ydotool`
+    # / the binary's own usage string: "we're using raw keycodes now"), so
+    # symbolic KEY_* names must be converted before being passed to ydotool.
+    # KEY_A's real evdev keycode is 30.
     config = ClickConfig(action="key_press", key_code="KEY_A")
-    assert build_command(config) == ["ydotool", "key", "KEY_A:1", "KEY_A:0"]
+    assert build_command(config) == ["ydotool", "key", "30:1", "30:0"]
 
 
 def test_engine_stops_after_configured_count():

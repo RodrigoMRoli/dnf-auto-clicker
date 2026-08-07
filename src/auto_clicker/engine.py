@@ -3,19 +3,27 @@ import threading
 import time
 from typing import Optional
 
+from evdev import ecodes
+
 from auto_clicker.config import ClickConfig
 
+# ydotool click requires the down+up bits set (0x40 = down, 0x80 = up);
+# the bare button codes (0x00/0x01/0x02) are explicit no-ops.
 MOUSE_BUTTON_CODES = {
-    "left": "0x00",
-    "right": "0x01",
-    "middle": "0x02",
+    "left": "0xC0",
+    "right": "0xC1",
+    "middle": "0xC2",
 }
 
 
 def build_command(config: ClickConfig) -> list[str]:
     if config.action == "mouse_click":
         return ["ydotool", "click", MOUSE_BUTTON_CODES[config.mouse_button]]
-    return ["ydotool", "key", f"{config.key_code}:1", f"{config.key_code}:0"]
+    # ydotool key only accepts raw numeric Linux keycodes (per `man ydotool` /
+    # the binary's own usage string: "we're using raw keycodes now"), so the
+    # symbolic KEY_* name stored on the config must be converted here.
+    key_code = ecodes.ecodes[config.key_code]
+    return ["ydotool", "key", f"{key_code}:1", f"{key_code}:0"]
 
 
 class ClickEngine:
@@ -60,4 +68,7 @@ class ClickEngine:
     def stop(self) -> None:
         self._stop_event.set()
         if self._thread is not None:
-            self._thread.join()
+            # Bounded so a wedged ydotool subprocess can't freeze the GTK
+            # main thread forever; if still alive after this, is_running()
+            # will correctly continue reporting True.
+            self._thread.join(timeout=5.0)
