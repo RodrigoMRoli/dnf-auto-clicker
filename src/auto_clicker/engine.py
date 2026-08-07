@@ -58,7 +58,13 @@ class ClickEngine:
         self.last_error = None
         while not self._stop_event.is_set() and self._should_continue():
             try:
-                self._run(command, check=True, env=_DEFAULT_YDOTOOL_ENV)
+                self._run(
+                    command,
+                    check=True,
+                    env=_DEFAULT_YDOTOOL_ENV,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
             except subprocess.CalledProcessError as exc:
                 self.last_error = exc
                 return
