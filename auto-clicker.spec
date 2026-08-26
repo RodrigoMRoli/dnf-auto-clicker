@@ -10,6 +10,7 @@ Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
 
 Requires:       python3
+Requires:       python(abi) = %{python3_version}
 Requires:       python3-gobject
 Requires:       gtk4
 Requires:       libadwaita

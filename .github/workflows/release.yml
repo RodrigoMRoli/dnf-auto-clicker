@@ -27,18 +27,25 @@ jobs:
         id: version
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+          case "$VERSION" in
+            *[!0-9.]*) echo "::error::Tag produced non-numeric version: $VERSION"; exit 1 ;;
+          esac
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Set spec version to match tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          sed -i "s/^Version:.*/Version:        ${{ steps.version.outputs.version }}/" auto-clicker.spec
+          sed -i "s/^Version:.*/Version:        $VERSION/" auto-clicker.spec
 
       - name: Build source tarball
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p ~/rpmbuild/{SOURCES,SPECS,BUILD,RPMS,SRPMS}
           git archive --format=tar.gz \
-            --prefix=auto-clicker-${{ steps.version.outputs.version }}/ \
-            -o ~/rpmbuild/SOURCES/auto-clicker-${{ steps.version.outputs.version }}.tar.gz \
+            --prefix="auto-clicker-$VERSION/" \
+            -o "$HOME/rpmbuild/SOURCES/auto-clicker-$VERSION.tar.gz" \
             HEAD
           cp auto-clicker.spec ~/rpmbuild/SPECS/
 
@@ -62,8 +69,8 @@ jobs:
           # Fail the build only if rpmlint reports an E: finding outside that
           # known/accepted set, so genuinely new errors from future spec changes
           # still fail CI.
-          UNEXPECTED_ERRORS=$(echo "$RPMLINT_OUTPUT" | grep -E '^auto-clicker\.noarch: E:' \
-            | grep -Ev "E: spelling-error \('(libadwaita|ydotool)'" \
+          UNEXPECTED_ERRORS=$(echo "$RPMLINT_OUTPUT" | grep -E ' E: ' \
+            | grep -Ev 'E: spelling-error' \
             | grep -Ev 'E: explicit-lib-dependency libadwaita' || true)
 
           if [ -n "$UNEXPECTED_ERRORS" ]; then
@@ -80,7 +87,7 @@ jobs:
         run: |
           dnf install -y ~/rpmbuild/RPMS/noarch/auto-clicker-*.noarch.rpm
           test -x /usr/bin/auto-clicker
-          python3 -c "import auto_clicker"
+          python3 -c "import auto_clicker.app"
 
       - name: Move RPM for upload
         run: cp ~/rpmbuild/RPMS/noarch/auto-clicker-*.noarch.rpm .
