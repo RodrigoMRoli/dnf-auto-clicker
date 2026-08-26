@@ -61,8 +61,10 @@ jobs:
           echo "$RPMLINT_OUTPUT"
 
           # auto-clicker.spec documents 2 categories of known/accepted E: findings:
-          #   - spelling-error false positives on 'libadwaita'/'ydotool' (not in
-          #     rpmlint's en_US dictionary; not real defects)
+          #   - spelling-error false positives specifically on 'libadwaita'/'ydotool'
+          #     (not in rpmlint's en_US dictionary; not real defects). Only these two
+          #     tokens are allowlisted, so a new spelling-error on an unrelated word
+          #     still fails the build.
           #   - explicit-lib-dependency libadwaita (hand-written Requires is
           #     intentional; this package doesn't target Fedora's official repos)
           # Reference baseline (Task 3 local verification): 3 errors, 4 warnings.
@@ -70,7 +72,7 @@ jobs:
           # known/accepted set, so genuinely new errors from future spec changes
           # still fail CI.
           UNEXPECTED_ERRORS=$(echo "$RPMLINT_OUTPUT" | grep -E ' E: ' \
-            | grep -Ev 'E: spelling-error' \
+            | grep -Ev "E: spelling-error \\('(libadwaita|ydotool)'" \
             | grep -Ev 'E: explicit-lib-dependency libadwaita' || true)
 
           if [ -n "$UNEXPECTED_ERRORS" ]; then

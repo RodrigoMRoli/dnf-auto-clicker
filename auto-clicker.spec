@@ -71,7 +71,8 @@ if [ -n "$INPUT_GID" ]; then
         > /etc/systemd/system/ydotool.service.d/override.conf
     systemctl daemon-reload >/dev/null 2>&1 || :
 fi
-systemctl enable --now ydotool.service >/dev/null 2>&1 || :
+systemctl enable ydotool.service >/dev/null 2>&1 || :
+systemctl restart ydotool.service >/dev/null 2>&1 || :
 
 %postun
 if [ "$1" -eq 0 ]; then
