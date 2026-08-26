@@ -8,6 +8,8 @@ on:
 jobs:
   build-rpm:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     container:
       image: fedora:latest
     steps:
@@ -44,7 +46,35 @@ jobs:
         run: rpmbuild -bb ~/rpmbuild/SPECS/auto-clicker.spec
 
       - name: Lint RPM
-        run: rpmlint ~/rpmbuild/RPMS/noarch/auto-clicker-*.noarch.rpm
+        run: |
+          set +e
+          RPMLINT_OUTPUT=$(rpmlint ~/rpmbuild/RPMS/noarch/auto-clicker-*.noarch.rpm)
+          RPMLINT_STATUS=$?
+          set -e
+          echo "$RPMLINT_OUTPUT"
+
+          # auto-clicker.spec documents 2 categories of known/accepted E: findings:
+          #   - spelling-error false positives on 'libadwaita'/'ydotool' (not in
+          #     rpmlint's en_US dictionary; not real defects)
+          #   - explicit-lib-dependency libadwaita (hand-written Requires is
+          #     intentional; this package doesn't target Fedora's official repos)
+          # Reference baseline (Task 3 local verification): 3 errors, 4 warnings.
+          # Fail the build only if rpmlint reports an E: finding outside that
+          # known/accepted set, so genuinely new errors from future spec changes
+          # still fail CI.
+          UNEXPECTED_ERRORS=$(echo "$RPMLINT_OUTPUT" | grep -E '^auto-clicker\.noarch: E:' \
+            | grep -Ev "E: spelling-error \('(libadwaita|ydotool)'" \
+            | grep -Ev 'E: explicit-lib-dependency libadwaita' || true)
+
+          if [ -n "$UNEXPECTED_ERRORS" ]; then
+            echo "::error::rpmlint reported unexpected error-level findings:"
+            echo "$UNEXPECTED_ERRORS"
+            exit 1
+          fi
+
+          if [ "$RPMLINT_STATUS" -ne 0 ]; then
+            echo "rpmlint exited non-zero ($RPMLINT_STATUS) but only known/accepted E: findings were present; treating as pass."
+          fi
 
       - name: Smoke-test install
         run: |
