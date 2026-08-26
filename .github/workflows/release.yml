@@ -1,0 +1,63 @@
+name: Release RPM
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-rpm:
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Install build tools
+        run: dnf install -y git rpm-build rpmlint rpmdevtools python3-devel
+
+      - name: Mark workspace as safe for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute version from tag
+        id: version
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Set spec version to match tag
+        run: |
+          sed -i "s/^Version:.*/Version:        ${{ steps.version.outputs.version }}/" auto-clicker.spec
+
+      - name: Build source tarball
+        run: |
+          mkdir -p ~/rpmbuild/{SOURCES,SPECS,BUILD,RPMS,SRPMS}
+          git archive --format=tar.gz \
+            --prefix=auto-clicker-${{ steps.version.outputs.version }}/ \
+            -o ~/rpmbuild/SOURCES/auto-clicker-${{ steps.version.outputs.version }}.tar.gz \
+            HEAD
+          cp auto-clicker.spec ~/rpmbuild/SPECS/
+
+      - name: Build RPM
+        run: rpmbuild -bb ~/rpmbuild/SPECS/auto-clicker.spec
+
+      - name: Lint RPM
+        run: rpmlint ~/rpmbuild/RPMS/noarch/auto-clicker-*.noarch.rpm
+
+      - name: Smoke-test install
+        run: |
+          dnf install -y ~/rpmbuild/RPMS/noarch/auto-clicker-*.noarch.rpm
+          test -x /usr/bin/auto-clicker
+          python3 -c "import auto_clicker"
+
+      - name: Move RPM for upload
+        run: cp ~/rpmbuild/RPMS/noarch/auto-clicker-*.noarch.rpm .
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: auto-clicker-*.noarch.rpm
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
