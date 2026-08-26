@@ -16,6 +16,14 @@ Requires:       libadwaita
 Requires:       python3-evdev
 Requires:       ydotool
 
+BuildRequires:  python3-devel
+
+# Known rpmlint findings, accepted:
+# - E: spelling-error (libadwaita, ydotool) — not in rpmlint's en_US dictionary; not real defects.
+# - E: explicit-lib-dependency libadwaita — Fedora convention expects this dependency
+#   auto-generated; hand-written here by design since this package isn't targeting
+#   Fedora's official repos. Requires: libadwaita is intentional.
+
 %description
 A GTK4 + libadwaita GUI over ydotool for auto-clicking and key-repeating
 on Fedora/Wayland. Provides configurable click/key repeat intervals, a
