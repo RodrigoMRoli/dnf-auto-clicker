@@ -1,6 +1,15 @@
 # Auto Clicker
 
-A GTK4 + libadwaita GUI over `ydotool` for auto-clicking and key-repeating on Fedora/Wayland.
+A GTK4 + libadwaita GUI over [`ydotool`](https://github.com/ReimuNotMoe/ydotool) for auto-clicking and key-repeating on Fedora/Wayland.
+
+`xdotool` and similar X11 tools don't work under Wayland's security model. `ydotool` gets around this by injecting input events at the kernel level (`/dev/uinput`), which works on both X11 and Wayland — but it's a command-line tool with no GUI and a fiddly setup (a root daemon, socket permissions, raw keycodes). This app wraps that setup in a native GNOME app: pick mouse click or key press, set an interval and a stop condition, optionally bind a global hotkey, and go.
+
+## Features
+
+- **Mouse click or key press** — click a mouse button (left/right/middle) or repeat a keypress on an interval.
+- **Configurable stop condition** — run infinitely, for a fixed repeat count, or for a fixed duration.
+- **Global hotkey** — start/stop from any window, even when the app isn't focused, by capturing a key on the physical keyboard.
+- **Setup gate** — on launch, the app checks that the `input` group membership, the `ydotoold` daemon, and a physical keyboard device are all in place, and tells you exactly what to fix if not.
 
 ## Install (Fedora)
 
@@ -19,36 +28,24 @@ A GTK4 + libadwaita GUI over `ydotool` for auto-clicking and key-repeating on Fe
 
 4. Launch **Auto Clicker** from the GNOME app grid.
 
+## How it works
+
+Three pieces run inside one process:
+
+- **UI (main thread)** — the Adwaita window holding all the settings widgets and the Start/Stop button.
+- **Click/key engine (worker thread)** — loops calling `ydotool click`/`ydotool key` via `subprocess` at the configured interval until told to stop.
+- **Global hotkey listener (background thread)** — reads the physical keyboard's `evdev` device directly (since `ydotool`'s injected device is write-only) and toggles the engine when the configured hotkey is pressed, regardless of window focus.
+
+See [`docs/superpowers/specs/`](docs/superpowers/specs) for the full design docs behind the app and the RPM packaging.
+
 ## Developing
 
-- `ydotool` and `ydotoold` installed (`sudo dnf install ydotool`).
-- Add your user to the `input` group, then log out and back in:
-  `sudo usermod -aG input $USER`
-- Grant the `input` group access to the daemon's socket. The packaged `ydotool.service` runs `ydotoold` as root with a `0600` socket owned by `root:root`, which no unprivileged user can reach — override it with a drop-in. Note `ydotoold --socket-own` only accepts a numeric GID, not a group name, so look up the `input` group's GID first:
-
-      sudo mkdir -p /etc/systemd/system/ydotool.service.d
-      sudo bash -c 'printf "[Service]\nExecStart=\nExecStart=/usr/bin/ydotoold --socket-perm=0660 --socket-own=root:$(getent group input | cut -d: -f3)\n" > /etc/systemd/system/ydotool.service.d/override.conf'
-      sudo systemctl daemon-reload
-
-- Enable and start the daemon: `sudo systemctl enable --now ydotool.service` (the systemd unit is named `ydotool.service`, not `ydotoold`, even though the binary it runs is `ydotoold`).
-- GTK4 and libadwaita GObject Introspection bindings (`sudo dnf install python3-gobject gtk4 libadwaita`).
-
-Note: this project depends on `evdev-binary` rather than plain `evdev` (python-evdev), since compiling the latter's C extension requires a `kernel-headers` package matching your exact running kernel version, which isn't always available in the Fedora repos. `evdev-binary` is a prebuilt-wheel fork exposing the identical `evdev` API. The RPM package instead depends on Fedora's prebuilt `python3-evdev`, which doesn't have this problem.
-
-### Setup
-
-    python3 -m venv --system-site-packages .venv
-    source .venv/bin/activate
-    pip install -e ".[dev]"
-
-### Run
-
-    auto-clicker
-
-### Test
-
-    pytest
+Want to build from source, run the app locally, or work on a change? See [CONTRIBUTING.md](CONTRIBUTING.md) for environment setup, running tests, and how to submit changes.
 
 ## Releasing
 
 Pushing a tag matching `v*` (e.g. `v0.2.0`) triggers `.github/workflows/release.yml`, which builds, lints, and smoke-tests the RPM and attaches it to the corresponding GitHub Release.
+
+## License
+
+[MIT](LICENSE)
